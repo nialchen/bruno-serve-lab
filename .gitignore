@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# Copied or downloaded by scripts/fetch-assets.mjs
+public/mediapipe/

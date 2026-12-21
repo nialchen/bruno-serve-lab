@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Enforces the privacy promise: the browser itself blocks this page from
+       sending data to, or loading anything from, any other host. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Upload a tennis serve video and see body mechanics with clear numbers. Runs entirely in your browser.">
+  <meta name="theme-color" content="#4E3629">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%234E3629'/%3E%3Ccircle cx='15' cy='9' r='3' fill='white'/%3E%3Cpath d='M15 13v8l-4 7M15 21l5 7M15 14l-7 3' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3Cpath d='M15 14l9-10' stroke='%23ff6a5f' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <title>Bruno Serve Lab</title>
+  <script type="module" src="/src/main.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap">
+      <div class="brand">
+        <h1>Bruno Serve Lab</h1>
+        <p>Bruno Intelligence, Brown Athletics</p>
+      </div>
+      <fieldset class="modes">
+        <legend class="visually-hidden">View</legend>
+        <label><input type="radio" name="mode" value="single" checked><span>One serve</span></label>
+        <label><input type="radio" name="mode" value="compare"><span>Compare two</span></label>
+      </fieldset>
+    </div>
+  </header>
+
+  <p class="privacy">
+    <span class="wrap">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/></svg>
+      <span><strong>Your video never leaves this device.</strong> All analysis runs inside this browser tab. Nothing is uploaded or saved.</span>
+    </span>
+  </p>
+
+  <main class="wrap">
+    <p id="unsupported" class="error" role="alert" hidden>This browser cannot read video frames, so the analyzer will not work here. Use a current version of Chrome, Edge, Safari or Firefox, and open the page over https.</p>
+    <div id="panels"></div>
+
+    <section id="comparison" aria-labelledby="comparison-title">
+      <h2 id="comparison-title">Comparison</h2>
+      <p class="hint">Red rows are gaps larger than we saw between repeat serves by one player. Gaps with an uncertain number (≈) are never highlighted.</p>
+      <div id="comparison-body"></div>
+    </section>
+
+    <details class="help">
+      <summary>What the numbers mean</summary>
+      <dl id="metric-help"></dl>
+      <p>These are estimates from 2D body tracking in one side-view video. The racket and ball are not tracked. Compare serves filmed from the same spot, and check any surprising number against the picture.</p>
+    </details>
+  </main>
+
+  <!-- One serve. src/panel.js fills it in; data-state decides what is shown. -->
+  <template id="panel-template">
+    <section class="panel" data-state="empty">
+
+      <div class="upload">
+        <h2>Add a serve video</h2>
+        <label class="button primary">
+          Choose video
+          <input type="file" accept="video/*" class="visually-hidden">
+        </label>
+        <p class="drop-hint">or drop a file here</p>
+        <p class="error" role="alert"></p>
+        <ul class="tips">
+          <li>Film from the side, level with the baseline.</li>
+          <li>Keep the phone still, on a fence or tripod.</li>
+          <li>Leave room above for the raised racket.</li>
+          <li>Record at 60 fps if possible, and trim to one serve.</li>
+        </ul>
+      </div>
+
+      <div class="panel-bar">
+        <label class="field name-field"><span>Serve name</span><input class="name" type="text" autocomplete="off" spellcheck="false"></label>
+        <label class="field ready-only"><span>Hitting hand</span>
+          <select name="hand"><option value="">Detect</option><option value="right">Right</option><option value="left">Left</option></select>
+        </label>
+        <label class="field ready-only"><span>Serving direction</span>
+          <select name="direction"><option value="">Detect</option><option value="1">To the right</option><option value="-1">To the left</option></select>
+        </label>
+        <label class="field ready-only"><span>Video speed</span>
+          <select name="slowdown"><option value="1">Normal</option><option value="2">2× slow motion</option><option value="4">4× slow motion</option><option value="8">8× slow motion</option></select>
+        </label>
+        <div class="panel-actions">
+          <button type="button" class="button ready-only" data-export="pdf">Save PDF</button>
+          <button type="button" class="button ready-only" data-export="png">Save PNG</button>
+          <label class="button">New video<input type="file" accept="video/*" class="visually-hidden"></label>
+        </div>
+        <p class="error export-error" role="alert"></p>
+      </div>
+
+      <div class="viewer">
+        <div class="stage" tabindex="0" aria-label="Serve video. Arrow keys step one frame, space plays.">
+          <video muted playsinline preload="auto"></video>
+          <canvas></canvas>
+        </div>
+        <div class="progress">
+          <progress max="1" value="0"></progress>
+          <p class="progress-text" role="status"></p>
+        </div>
+        <div class="transport">
+          <button type="button" class="button play">Play</button>
+          <button type="button" class="button back" aria-label="Back one frame">−1</button>
+          <button type="button" class="button forward" aria-label="Forward one frame">+1</button>
+          <input class="scrub" type="range" min="0" value="0" aria-label="Frame">
+          <output class="readout"></output>
+          <span class="inline"><select class="rate" aria-label="Playback speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option><option value="0.1">⅒×</option></select></span>
+          <label class="inline"><input type="checkbox" class="show-angles" checked> Show angles</label>
+        </div>
+      </div>
+
+      <div class="results">
+        <dl class="stats">
+          <div><dt>Trophy to contact</dt><dd class="stat-time"></dd></div>
+          <div><dt>Contact height, in standing heights</dt><dd class="stat-height"></dd></div>
+        </dl>
+        <table>
+          <thead><tr><td></td></tr></thead>
+          <tbody></tbody>
+        </table>
+        <ul class="cautions"></ul>
+      </div>
+
+      <div class="phases">
+        <h2>Phase markers</h2>
+        <p class="hint">Drag a red dot to correct a phase, or find the frame in the video and press Set here.</p>
+        <div class="timeline"></div>
+      </div>
+    </section>
+  </template>
+</body>
+</html>
